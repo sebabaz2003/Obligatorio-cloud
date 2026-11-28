@@ -1,3 +1,11 @@
+terraform {
+  required_providers {
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.3"
+    }
+  }
+}
 
 data "aws_caller_identity" "current" {}
 
@@ -7,47 +15,25 @@ locals {
   bucket_name = "${var.project_name}-war-${data.aws_caller_identity.current.account_id}"
 }
 
+data "external" "bucket_check" {
+  program = [
+    "python3",
+    "${path.module}/bucket_check.py",
+    "plan"
+  ]
+
+  query = {
+    bucket     = local.bucket_name
+    region     = data.aws_region.current.region
+    account_id = data.aws_caller_identity.current.account_id
+  }
+}
+
 resource "terraform_data" "bucket" {
   input = {
     name       = local.bucket_name
     region     = data.aws_region.current.region
     account_id = data.aws_caller_identity.current.account_id
-  }
-
-  provisioner "local-exec" {
-    interpreter = ["/bin/bash", "-c"]
-
-    command = <<-EOT
-      set -euo pipefail
-
-      if aws s3api head-bucket \
-        --bucket "$BUCKET" \
-        --expected-bucket-owner "$ACCOUNT_ID" \
-        --region "$REGION" >/dev/null 2>&1; then
-
-        echo "El bucket ya existe."
-
-      elif [ "$REGION" = "us-east-1" ]; then
-
-        aws s3api create-bucket \
-          --bucket "$BUCKET" \
-          --region "$REGION"
-
-      else
-
-        aws s3api create-bucket \
-          --bucket "$BUCKET" \
-          --region "$REGION" \
-          --create-bucket-configuration "LocationConstraint=$REGION"
-
-      fi
-    EOT
-
-    environment = {
-      BUCKET     = self.input.name
-      REGION     = self.input.region
-      ACCOUNT_ID = self.input.account_id
-    }
   }
 
   provisioner "local-exec" {
@@ -62,6 +48,24 @@ resource "terraform_data" "bucket" {
   }
 }
 
+resource "terraform_data" "ensure_bucket" {
+  input = terraform_data.bucket.output
+
+  triggers_replace = data.external.bucket_check.result.generation
+
+  provisioner "local-exec" {
+    command = "python3 \"$SCRIPT\" apply"
+
+    environment = {
+      SCRIPT     = "${path.module}/bucket_check.py"
+      BUCKET     = self.input.name
+      REGION     = self.input.region
+      ACCOUNT_ID = self.input.account_id
+      GENERATION = self.triggers_replace
+    }
+  }
+}
+
 resource "aws_s3_bucket_public_access_block" "war" {
   bucket = local.bucket_name
 
@@ -70,7 +74,7 @@ resource "aws_s3_bucket_public_access_block" "war" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 
-  depends_on = [terraform_data.bucket]
+  depends_on = [terraform_data.ensure_bucket]
 }
 
 resource "aws_s3_object" "war" {
