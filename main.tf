@@ -89,6 +89,13 @@ module "autoscaling" {
   target_group_arn = module.alb.target_group_arn
 
   launch_template_version = module.ec2.launch_template_latest_version
+
+  depends_on = [
+    module.networking,
+    module.security,
+    module.vpc_endpoints,
+    module.alb
+  ]
 }
 
 
