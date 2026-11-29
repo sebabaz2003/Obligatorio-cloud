@@ -23,6 +23,10 @@ resource "aws_launch_template" "app" {
       db_port       = var.db_port
       db_name       = var.db_name
       db_secret_arn = var.db_secret_arn
+
+      tomcat_log_group      = aws_cloudwatch_log_group.tomcat.name
+      access_log_group      = aws_cloudwatch_log_group.tomcat_access.name
+      application_log_group = aws_cloudwatch_log_group.application.name
     }
   ))
 

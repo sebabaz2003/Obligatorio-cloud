@@ -76,7 +76,71 @@ cat > /etc/systemd/system/tomcat10.service.d/override.conf <<'EOF'
 EnvironmentFile=/etc/ecommerce/app.env
 EOF
 
-# 6. Iniciar Tomcat automaticamente
+# 6. Instalar y configurar CloudWatch Agent
+echo "Configurando CloudWatch Agent..."
+
+if dnf install -y amazon-cloudwatch-agent; then
+
+  mkdir -p /opt/aws/amazon-cloudwatch-agent/etc
+
+  cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'EOF'
+{
+  "agent": {
+    "run_as_user": "root"
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/tomcat10/catalina.*.log",
+            "log_group_name": "${tomcat_log_group}",
+            "log_stream_name": "{instance_id}-catalina"
+          },
+          {
+            "file_path": "/var/log/tomcat10/localhost.*.log",
+            "log_group_name": "${tomcat_log_group}",
+            "log_stream_name": "{instance_id}-localhost"
+          },
+          {
+            "file_path": "/var/log/tomcat10/localhost_access_log.*.txt",
+            "log_group_name": "${access_log_group}",
+            "log_stream_name": "{instance_id}"
+          }
+        ]
+      },
+      "journald": {
+        "collect_list": [
+          {
+            "units": ["tomcat10.service"],
+            "log_group_name": "${application_log_group}",
+            "log_stream_name": "{instance_id}"
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+
+  if /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+    -a fetch-config \
+    -m ec2 \
+    -s \
+    -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json; then
+
+    systemctl enable amazon-cloudwatch-agent
+    echo "CloudWatch Agent configurado correctamente."
+
+  else
+    echo "ERROR: No se pudo iniciar CloudWatch Agent." >&2
+  fi
+
+else
+  echo "ERROR: No se pudo instalar CloudWatch Agent." >&2
+fi
+
+# 7. Iniciar Tomcat automaticamente
 systemctl daemon-reload
 systemctl enable --now tomcat10
 
