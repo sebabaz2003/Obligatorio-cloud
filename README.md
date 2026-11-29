@@ -28,7 +28,19 @@ En este obligatorio realizamos el despliegue de Lunaro Shop, una aplicación de 
 
 La infraestructura se encuentra en la región "us-east-1". Contamos con un balanceador de carga público que recibe las solicitudes de los usuarios y las distribuye entre las instancias EC2. Estas instancias ejecutan la aplicación y se comunican con una base de datos PostgreSQL en RDS. Tanto los servidores de aplicación como la base de datos se encuentran en subredes privadas. Distribuimos los recursos en dos zonas de disponibilidad para reducir el impacto de una falla.
 
-### 2.1. Networking
+### 2.1. Diagrama de arquitectura
+
+<table align="center">
+  <tr>
+    <td>
+      <img width="900"
+        alt="Arquitectura AWS de Lunaro Shop (2)"
+        src="https://github.com/user-attachments/assets/a37c5471-c08d-4168-bdda-611f80812fba" />
+    </td>
+  </tr>
+</table>
+
+### 2.2. Networking
 
 Creamos una VPC con el bloque CIDR "10.0.0.0/16" y seis subredes:
 
@@ -43,7 +55,7 @@ Las zonas de disponibilidad se seleccionan dinámicamente en Terraform. En el de
 
 Las dos subredes públicas comparten una tabla de rutas con una ruta por defecto ("0.0.0.0/0") hacia el Internet Gateway. Allí se encuentra el ALB. Cada subred privada tiene su propia tabla de rutas y no cuenta con una ruta por defecto hacia Internet. Las tablas de las subredes de aplicación tienen además la ruta de S3 que se crea al asociar el Gateway Endpoint. La VPC tiene habilitada la resolución DNS y los nombres DNS. Las EC2 no reciben IP públicas.
 
-### 2.2. VPC Endpoints
+### 2.3. VPC Endpoints
 
 Decidimos no utilizar NAT Gateway, ya que las instancias necesitan comunicarse únicamente con determinados servicios de AWS. Para esto utilizamos los siguientes endpoints:
 
